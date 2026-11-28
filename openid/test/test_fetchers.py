@@ -1,6 +1,8 @@
 import sys
+import threading
 import warnings
 import unittest
+from unittest import mock
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -318,6 +320,25 @@ class Urllib2FetcherTests(unittest.TestCase):
                 "sftp://server/path", "ssh://server/path"
         ]:
             self.assertEqual(fetchers._allowedURL(url), False)
+
+    def test_redirect_to_disallowed_scheme(self):
+        '''A redirect to a URL that _allowedURL refuses is not followed.'''
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header('Location', 'ftp://127.0.0.1:1/')
+                self.end_headers()
+
+            def log_request(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), RedirectHandler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        with mock.patch.dict('os.environ', {'no_proxy': '127.0.0.1'}):
+            response = self.fetcher.fetch(
+                'http://127.0.0.1:%d/' % (server.server_address[1], ))
+        self.assertEqual(response.status, 302)
 
     def test_lowerCaseKeys(self):
         uppercased = {'Content-Type': None, 'HiPPyHiPPyShAKe': None}

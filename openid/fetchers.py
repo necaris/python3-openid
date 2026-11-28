@@ -203,13 +203,33 @@ class ExceptionWrappingFetcher(HTTPFetcher):
             raise HTTPFetchingError(why=exc_inst)
 
 
+class _AllowedURLRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to a URL that C{L{_allowedURL}} permits."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _allowedURL(newurl):
+            return urllib.request.HTTPRedirectHandler.redirect_request(
+                self, req, fp, code, msg, headers, newurl)
+
+
+_opener = None
+
+
+def _urlopen(*args, **kwargs):
+    """urllib.request.urlopen with C{L{_AllowedURLRedirectHandler}}."""
+    global _opener
+    if _opener is None:
+        _opener = urllib.request.build_opener(_AllowedURLRedirectHandler)
+    return _opener.open(*args, **kwargs)
+
+
 class Urllib2Fetcher(HTTPFetcher):
     """An C{L{HTTPFetcher}} that uses urllib2.
     """
 
     # Parameterized for the benefit of testing frameworks, see
     # http://trac.openidenabled.com/trac/ticket/85
-    urlopen = staticmethod(urllib.request.urlopen)
+    urlopen = staticmethod(_urlopen)
 
     def fetch(self, url, body=None, headers=None):
         if not _allowedURL(url):
