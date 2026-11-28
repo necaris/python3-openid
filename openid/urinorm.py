@@ -16,6 +16,9 @@ uri_re = re.compile(uri_pattern)
 uri_illegal_char_re = re.compile(r"[^-A-Za-z0-9:/?#[\]@!$&'()*+,;=._~%]",
                                  re.UNICODE)
 
+# what a host may contain once its percent-escapes are decoded
+host_illegal_char_re = re.compile(r"[^-A-Za-z0-9!$&'()*+,;=._~]")
+
 authority_pattern = r'^([^@]*@)?([^:]*)(:.*)?'
 authority_re = re.compile(authority_pattern)
 
@@ -132,6 +135,8 @@ def urinorm(uri):
         host = host.lower()
         host = pct_encoded_re.sub(_pct_encoded_replace, host)
         host = host.encode('idna').decode()
+        if host_illegal_char_re.search(host):
+            raise ValueError('Illegal characters in host: %r' % (host, ))
     else:
         host = host.lower()
 

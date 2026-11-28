@@ -70,6 +70,14 @@ Test of all kinds of syntax-based normalization
 hTTPS://a/./b/../b/%63/%7bfoo%7d
 https://a/b/c/%7Bfoo%7D
 
+Percent-encoded unreserved character in host
+http://ex%61mple.com/
+http://example.com/
+
+Percent-encoded delimiter in host
+http://example.com%2F.example.org/
+fail
+
 Unsupported scheme
 ftp://example.com/
 fail
