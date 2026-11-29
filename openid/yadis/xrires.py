@@ -8,14 +8,24 @@ from openid.yadis import etxrd
 from openid.yadis.xri import toURINormal
 from openid.yadis.services import iterServices
 
-DEFAULT_PROXY = 'http://proxy.xri.net/'
+# No default XRI proxy.  Resolving an XRI sends the identifier to a
+# third-party resolver, so applications must opt in by configuring
+# their own proxy instead of relying on a hardcoded one.
+DEFAULT_PROXY = None
 
 
 class ProxyResolver(object):
     """Python interface to a remote XRI proxy resolver.
+
+    @param proxy_url: the base URL of the proxy resolver.  Required:
+        resolution is disabled unless the application configures one.
     """
 
     def __init__(self, proxy_url=DEFAULT_PROXY):
+        if not proxy_url:
+            raise ValueError(
+                'A proxy URL is required to resolve XRIs; '
+                'no default resolver is configured')
         self.proxy_url = proxy_url
 
     def queryURL(self, xri, service_type=None):

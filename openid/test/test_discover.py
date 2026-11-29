@@ -2,6 +2,7 @@
 import sys
 import unittest
 import os.path
+from unittest import mock
 from urllib.parse import urlsplit
 
 from . import datadriven
@@ -10,7 +11,6 @@ from openid import fetchers
 from openid.fetchers import HTTPResponse
 from openid.yadis.discover import DiscoveryFailure
 from openid.consumer import discover, consumer as openid_consumer
-from openid.yadis import xrires
 from openid.yadis.xri import XRI
 from openid import message
 import openid.store.memstore
@@ -235,13 +235,20 @@ class BaseTestDiscovery(unittest.TestCase):
         self.assertEqual(s.display_identifier or s.claimed_id,
                          s.getDisplayIdentifier())
 
+    # XRI discovery is only enabled for tests that opt in, by setting
+    # this to the proxy URL to configure
+    xri_proxy = None
+
     def setUp(self):
         self.documents = self.documents.copy()
         self.fetcher = self.fetcherClass(self.documents)
         fetchers.setDefaultFetcher(self.fetcher)
+        self._saved_xri_proxy = discover.XRI_PROXY
+        discover.XRI_PROXY = self.xri_proxy
 
     def tearDown(self):
         fetchers.setDefaultFetcher(None)
+        discover.XRI_PROXY = self._saved_xri_proxy
 
 
 def readDataFile(filename):
@@ -518,7 +525,7 @@ class TestDiscovery(BaseTestDiscovery):
 
 
 class MockFetcherForXRIProxy(object):
-    def __init__(self, documents, proxy_url=xrires.DEFAULT_PROXY):
+    def __init__(self, documents, proxy_url='http://xri.unittest/'):
         self.documents = documents
         self.fetchlog = []
         self.proxy_url = None
@@ -552,6 +559,7 @@ class MockFetcherForXRIProxy(object):
 
 class TestXRIDiscovery(BaseTestDiscovery):
     fetcherClass = MockFetcherForXRIProxy
+    xri_proxy = 'http://xri.unittest/'
 
     documents = {
         '=smoker': ('application/xrds+xml',
@@ -621,6 +629,7 @@ class TestXRIDiscovery(BaseTestDiscovery):
 
 class TestXRIDiscoveryIDP(BaseTestDiscovery):
     fetcherClass = MockFetcherForXRIProxy
+    xri_proxy = 'http://xri.unittest/'
 
     documents = {
         '=smoker': ('application/xrds+xml',
@@ -632,6 +641,39 @@ class TestXRIDiscoveryIDP(BaseTestDiscovery):
         self.assertTrue(services, "Expected services, got zero")
         self.assertEqual(services[0].server_url,
                          "http://www.livejournal.com/openid/server.bml")
+
+
+class TestXRIDiscoveryDisabled(BaseTestDiscovery):
+    fetcherClass = MockFetcherForXRIProxy
+    xri_proxy = None
+
+    documents = {
+        '=smoker': ('application/xrds+xml',
+                    readDataFile('yadis_2entries_delegate.xml')),
+    }
+
+    def test_xri_disabled_without_proxy(self):
+        self.assertRaises(DiscoveryFailure, discover.discoverXRI, '=smoker')
+        # the proxy must not be contacted at all
+        self.assertEqual(self.fetcher.fetchlog, [])
+
+    def test_xri_enabled_by_env_var(self):
+        # with the module global unset, the env var enables XRI
+        with mock.patch.dict(os.environ,
+                             {'OPENID_XRI_PROXY': 'http://xri.unittest/'}):
+            user_xri, services = discover.discoverXRI('=smoker')
+        self.assertTrue(services, "Expected services, got zero")
+        self.assertTrue(self.fetcher.fetchlog)
+        for url, _, _ in self.fetcher.fetchlog:
+            self.assertTrue(url.startswith('http://xri.unittest/'))
+
+    def test_module_global_beats_env_var(self):
+        discover.XRI_PROXY = 'http://override.unittest/'
+        with mock.patch.dict(os.environ,
+                             {'OPENID_XRI_PROXY': 'http://xri.unittest/'}):
+            user_xri, services = discover.discoverXRI('=smoker')
+        for url, _, _ in self.fetcher.fetchlog:
+            self.assertTrue(url.startswith('http://override.unittest/'))
 
 
 class TestPreferredNamespace(datadriven.DataDrivenTestCase):

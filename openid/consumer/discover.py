@@ -12,6 +12,7 @@ __all__ = [
     "discover",
 ]
 
+import os
 import urllib.parse
 import logging
 
@@ -36,6 +37,19 @@ from openid.message import OPENID1_NS as OPENID_1_0_MESSAGE_NS
 from openid.message import OPENID2_NS as OPENID_2_0_MESSAGE_NS
 
 logger = logging.getLogger(__name__)
+
+# XRI resolution is disabled unless a proxy resolver is configured,
+# either by setting this to the base URL of a proxy operated by (or
+# trusted by) the application, or by setting the OPENID_XRI_PROXY
+# environment variable.  XRI resolution sends the identifier to the
+# proxy, so there is no usable default.
+XRI_PROXY = None
+
+
+def _xri_proxy():
+    if XRI_PROXY is not None:
+        return XRI_PROXY
+    return os.environ.get('OPENID_XRI_PROXY') or None
 
 
 class OpenIDServiceEndpoint(dict):
@@ -451,8 +465,14 @@ def discoverYadis(uri):
 def discoverXRI(iname):
     endpoints = []
     iname = normalizeXRI(iname)
+    proxy = _xri_proxy()
+    if proxy is None:
+        raise DiscoveryFailure(
+            'XRI resolution is disabled: set openid.consumer.discover.XRI_PROXY '
+            'or the OPENID_XRI_PROXY environment variable to the URL of an '
+            'XRI proxy resolver to enable it.', None)
     try:
-        canonicalID, services = xrires.ProxyResolver().query(
+        canonicalID, services = xrires.ProxyResolver(proxy).query(
             iname, OpenIDServiceEndpoint.openid_type_uris
         )
 

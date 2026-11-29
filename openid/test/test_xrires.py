@@ -3,6 +3,10 @@ from openid.yadis import xrires
 
 
 class ProxyQueryTestCase(TestCase):
+    def test_no_default_proxy(self):
+        self.assertIsNone(xrires.DEFAULT_PROXY)
+        self.assertRaises(ValueError, xrires.ProxyResolver)
+
     def setUp(self):
         self.proxy_url = 'http://xri.example.com/'
         self.proxy = xrires.ProxyResolver(self.proxy_url)
