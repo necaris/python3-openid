@@ -1229,6 +1229,25 @@ class TestReturnToArgs(unittest.TestCase):
             m.setArg(OPENID_NS, 'return_to', bad)
             self.assertFalse(self.consumer._checkReturnTo(m, return_to))
 
+    def test_completeUnnormalizableReturnTo(self):
+        """A provider-supplied return_to that cannot be normalized
+        must not make the consumer raise; it is just not a match.
+        """
+        m = Message(OPENID1_NS)
+        m.setArg(OPENID_NS, 'mode', 'cancel')
+        m.setArg(BARE_NS, 'foo', 'bar')
+
+        return_to = "http://some.url/path?foo=bar"
+        for bad in [
+                # Non-HTTP scheme
+                "ftp://some.url/path?foo=bar",
+                "ldap://some.url/path?foo=bar",
+                # Percent-encoded host that is not UTF-8
+                "http://%FF.url/path?foo=bar",
+        ]:
+            m.setArg(OPENID_NS, 'return_to', bad)
+            self.assertFalse(self.consumer._checkReturnTo(m, return_to))
+
     def test_completeGoodReturnTo(self):
         """Test GenericConsumer.complete()'s handling of good
         return_to values.

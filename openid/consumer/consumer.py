@@ -680,9 +680,16 @@ class GenericConsumer(object):
         msg_return_to = message.getArg(OPENID_NS, 'return_to')
 
         # The URL scheme, authority, and path MUST be the same between
-        # the two URLs.
-        app_parts = urlparse(urinorm.urinorm(return_to))
-        msg_parts = urlparse(urinorm.urinorm(msg_return_to))
+        # the two URLs.  The message's return_to comes from the provider,
+        # so it may not be a valid HTTP(S) URL at all.
+        try:
+            app_parts = urlparse(urinorm.urinorm(return_to))
+            msg_parts = urlparse(urinorm.urinorm(msg_return_to))
+        except ValueError:
+            logger.exception(
+                "Normalizing return_to for comparison: provider sent %r",
+                msg_return_to)
+            return False
 
         # (addressing scheme, network location, path) must be equal in
         # both URLs.
