@@ -50,11 +50,23 @@ def _pct_encoded_replace_unreserved(mo):
         return mo.group()
 
 
-def _pct_encoded_replace(mo):
-    try:
-        return chr(int(mo.group(1), 16))
-    except ValueError:
-        return mo.group()
+def _pct_decode_utf8(text):
+    """Decode percent-escapes in an all-ASCII string into bytes, then
+    decode those bytes as UTF-8.
+
+    Percent-escapes in a host represent raw bytes, and a
+    non-ASCII host name is its UTF-8 encoding; mapping each byte to a
+    codepoint (as latin-1 would) double-encodes it through the IDNA
+    codec.
+    """
+    out = []
+    pos = 0
+    for mo in pct_encoded_re.finditer(text):
+        out.append(text[pos:mo.start()].encode('ascii'))
+        out.append(bytes([int(mo.group(1), 16)]))
+        pos = mo.end()
+    out.append(text[pos:].encode('ascii'))
+    return b''.join(out).decode('utf-8')
 
 
 def remove_dot_segments(path):
@@ -133,7 +145,10 @@ def urinorm(uri):
 
     if '%' in host:
         host = host.lower()
-        host = pct_encoded_re.sub(_pct_encoded_replace, host)
+        try:
+            host = _pct_decode_utf8(host)
+        except UnicodeDecodeError:
+            raise ValueError('Host is not valid UTF-8: %r' % (host, ))
         host = host.encode('idna').decode()
         if host_illegal_char_re.search(host):
             raise ValueError('Illegal characters in host: %r' % (host, ))

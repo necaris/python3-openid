@@ -93,3 +93,15 @@ fail
 Non-ascii character in URI
 http://foo.com/
 fail
+
+Percent-encoded UTF-8 host is decoded before IDNA
+http://b%C3%BCcher.example/
+http://xn--bcher-kva.example/
+
+Percent-encoded non-Latin UTF-8 host
+http://%CF%80.pi.com/
+http://xn--1xa.pi.com/
+
+Invalid UTF-8 in percent-encoded host
+http://%FF.example/
+fail

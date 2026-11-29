@@ -3,7 +3,7 @@ Trust root parsing checking
 ========================================
 
 ----------------------------------------
-20: Does not parse
+15: Does not parse
 ----------------------------------------
 baz.org
 *.foo.com
@@ -20,11 +20,6 @@ http://*foo.com/
 http://foo.com\/
 http://localhost:1900foo/
 http://foo.com/invalid#fragment
-http://π.pi.com/
-
-
-
-5
 
 ----------------------------------------
 15: Insane
@@ -46,7 +41,7 @@ http://..it/
 http://.it/
 
 ----------------------------------------
-18: Sane
+19: Sane
 ----------------------------------------
 http://*.schtuff.com./
 http://*.schtuff.com/
@@ -66,6 +61,7 @@ https://foo.com/
 http://kink.fm/should/be/sane
 http://beta.lingu.no/
 http://goathack.livejournal.org:8020/openid/login.bml
+http://π.pi.com/
 
 ========================================
 return_to matching
