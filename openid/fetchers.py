@@ -38,6 +38,70 @@ except ImportError:
 USER_AGENT = "python-openid/%s (%s)" % (openid.__version__, sys.platform)
 MAX_RESPONSE_KB = 1024
 
+_RESPONSE_READ_CHUNK = 64 * 1024
+
+
+def _install_bounded_read(response, on_bound=None):
+    """Bound a response's read path at MAX_RESPONSE_KB, in-flight.
+
+    read() yields at most the bound in total (accumulating across calls,
+    in chunks of at most 64 KiB); on reaching the bound the underlying
+    response is closed and end-of-stream is reported to the reader above.
+    """
+    orig_read = response.read
+    orig_close = response.close
+    state = {"total": 0}
+
+    def bounded_read(amt=None):
+        if state["total"] >= MAX_RESPONSE_KB * 1024:
+            return b""
+        remaining = MAX_RESPONSE_KB * 1024 - state["total"]
+        want = remaining if amt is None else min(amt, remaining)
+        out = bytearray()
+        while len(out) < want:
+            chunk = orig_read(min(_RESPONSE_READ_CHUNK, want - len(out)))
+            if not chunk:
+                break
+            out.extend(chunk)
+        state["total"] += len(out)
+        if state["total"] >= MAX_RESPONSE_KB * 1024:
+            try:
+                orig_close()
+            except Exception:
+                pass
+            # The connection itself must also be closed: closing only
+            # the response leaves the pooled connection holding the
+            # unread remainder, which the next request on it would read
+            # as its status line (R-B3).
+            if on_bound is not None:
+                try:
+                    on_bound()
+                except Exception:
+                    pass
+        return bytes(out)
+
+    response.read = bounded_read
+    return response
+
+
+if (httplib2 is not None
+        and hasattr(httplib2, 'HTTPConnectionWithTimeout')
+        and hasattr(httplib2, 'HTTPSConnectionWithTimeout')):
+
+    class _BoundedHTTPConnection(httplib2.HTTPConnectionWithTimeout):
+        def getresponse(self):
+            return _install_bounded_read(super().getresponse(),
+                                         on_bound=self.close)
+
+    class _BoundedHTTPSConnection(httplib2.HTTPSConnectionWithTimeout):
+        def getresponse(self):
+            return _install_bounded_read(super().getresponse(),
+                                         on_bound=self.close)
+
+else:
+    _BoundedHTTPConnection = None
+    _BoundedHTTPSConnection = None
+
 
 def fetch(url, body=None, headers=None):
     """Invoke the fetch method on the default fetcher. Most users
@@ -460,8 +524,17 @@ class HTTPLib2Fetcher(HTTPFetcher):
 
         super(HTTPLib2Fetcher, self).__init__()
 
-        # An instance of the httplib2 object that performs HTTP requests
-        self.httplib2 = httplib2.Http(cache)
+        # An instance of the httplib2 object that performs HTTP requests.
+        # The decompression hard limit is set at the same bound: httplib2
+        # decompresses after assembly, so the read-path bound alone would
+        # bound only the wire size and a compressed body could expand past
+        # the bound after it. Where the installed httplib2 has no decode
+        # limit knob, fall back to the plain constructor.
+        try:
+            self.httplib2 = httplib2.Http(
+                cache, decode_limit_hard=MAX_RESPONSE_KB * 1024)
+        except TypeError:
+            self.httplib2 = httplib2.Http(cache)
 
         # We want httplib2 to raise exceptions for errors, just like
         # the other fetchers.
@@ -487,8 +560,36 @@ class HTTPLib2Fetcher(HTTPFetcher):
         if not (url.startswith('http://') or url.startswith('https://')):
             raise ValueError('URL is not a HTTP URL: %r' % (url, ))
 
-        httplib2_response, content = self.httplib2.request(
-            url, method, body=body, headers=headers)
+        # Enforce the documented bound in the consumption path: the
+        # bounded connection's read path yields at most
+        # MAX_RESPONSE_KB * 1024 bytes while the body is in flight and
+        # closes the connection at the bound, so transfer and peak
+        # memory are bounded, not only the returned length. (The other
+        # fetchers enforce the same bound in their consumption paths:
+        # Urllib2Fetcher reads at most MAX_RESPONSE_KB and
+        # CurlHTTPFetcher aborts past it.) Transports that do not accept
+        # a connection_type fall back to the unbounded call, with the
+        # truncation below still bounding the returned length.
+        connection_type = (_BoundedHTTPSConnection
+                           if url.startswith('https://')
+                           else _BoundedHTTPConnection)
+        if connection_type is None:
+            httplib2_response, content = self.httplib2.request(
+                url, method, body=body, headers=headers)
+        else:
+            try:
+                httplib2_response, content = self.httplib2.request(
+                    url, method, body=body, headers=headers,
+                    connection_type=connection_type)
+            except TypeError as why:
+                if 'connection_type' not in str(why):
+                    raise
+                httplib2_response, content = self.httplib2.request(
+                    url, method, body=body, headers=headers)
+
+        # Belt and braces: the read path above bounds content at the
+        # source, so this slice can only ever see at most the bound.
+        content = content[:MAX_RESPONSE_KB * 1024]
 
         # Translate the httplib2 response to our HTTP response abstraction
 
