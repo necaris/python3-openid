@@ -362,9 +362,102 @@ class Urllib2FetcherTests(unittest.TestCase):
             self.assertEqual(self.fetcher._parseHeaderValue(s), p)
 
 
+import gzip as _gzip
+from http.server import BaseHTTPRequestHandler as _BHRH, HTTPServer as _HS
+
+
+class _BoundHandler(_BHRH):
+    """Real local server serving registered bodies for the bound tests."""
+    def log_message(self, *a):
+        pass
+    def do_GET(self):
+        cap = fetchers.MAX_RESPONSE_KB * 1024
+        if self.path == '/exact':
+            body = b'A' * cap
+        elif self.path == '/over':
+            body = b'A' * (cap + 1)
+        elif self.path == '/large':
+            body = b'A' * (3 * cap)
+        elif self.path == '/gzip-large':
+            wire = _gzip.compress(b'A' * (3 * cap))
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Content-Length', str(len(wire)))
+            self.end_headers()
+            self.wfile.write(wire)
+            return
+        else:
+            body = b'not found'
+            self.send_response(404)
+            self.send_header('Content-Type', 'text/plain')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/plain')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class HTTPLib2FetcherBoundTests(unittest.TestCase):
+    """The HTTPLib2 path must enforce MAX_RESPONSE_KB like its siblings:
+    returned length at most the bound on plain bodies, and a compressed
+    body whose decompressed size exceeds the bound must not be returned
+    whole (the fetcher sets httplib2's decode hard limit at the bound,
+    which raises DecodeLimitError instead). These tests fail on the
+    unpatched fetcher, which returns over-cap bodies whole."""
+
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        cls.server = _HS(('127.0.0.1', 0), _BoundHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever)
+        cls.thread.daemon = True
+        cls.thread.start()
+        host, port = cls.server.server_address
+        cls.base = 'http://%s:%s' % (host, port)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def setUp(self):
+        self.fetcher = fetchers.HTTPLib2Fetcher()
+        self.cap = fetchers.MAX_RESPONSE_KB * 1024
+
+    def _len(self, resp):
+        body = resp.body
+        return len(body.encode('utf-8') if isinstance(body, str) else body)
+
+    def test_exact_cap_returned_whole(self):
+        self.assertEqual(self._len(self.fetcher.fetch(self.base + '/exact')),
+                         self.cap)
+
+    def test_cap_plus_one_truncated_to_cap(self):
+        self.assertEqual(self._len(self.fetcher.fetch(self.base + '/over')),
+                         self.cap)
+
+    def test_large_body_truncated_to_cap(self):
+        self.assertEqual(self._len(self.fetcher.fetch(self.base + '/large')),
+                         self.cap)
+
+    def test_gzip_over_cap_not_returned_whole(self):
+        try:
+            resp = self.fetcher.fetch(self.base + '/gzip-large')
+        except Exception as why:
+            # Fail-loud at the decode hard limit is the bounded outcome.
+            self.assertEqual(type(why).__name__, 'DecodeLimitError')
+        else:
+            self.assertLessEqual(self._len(resp), self.cap)
+
+
 def pyUnitTests():
     case1 = unittest.FunctionTestCase(test)
     loadTests = unittest.defaultTestLoader.loadTestsFromTestCase
     case2 = loadTests(DefaultFetcherTest)
     case3 = loadTests(Urllib2FetcherTests)
-    return unittest.TestSuite([case1, case2, case3])
+    case4 = loadTests(HTTPLib2FetcherBoundTests)
+    return unittest.TestSuite([case1, case2, case3, case4])
