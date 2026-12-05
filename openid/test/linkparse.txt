@@ -1,4 +1,4 @@
-Num Tests: 77
+Num Tests: 80
 
 OpenID link parsing test cases
 Copyright (C) 2005-2008, JanRain, Inc.
@@ -612,5 +612,25 @@ Name: quote inside an unquoted attribute value
 Link: rel=a title=d
 
 <html><head><meta content=b="c><link rel=a title="d">
+
+
+Name: body with attributes ends head
+Link: rel=openid.server href=http://good/op
+
+<html><head><link rel=openid.server href=http://good/op>
+<body class="x">
+<link rel=openid.server href=http://evil/op>
+
+
+Name: namespaced body tag does not end head
+Link:
+
+<html><head><body:x><link>
+
+
+Name: body tag inside a quoted attribute value does not end head
+Link: rel=a
+
+<html><head><meta content="a <body class=x> b"><link rel=a>
 
 

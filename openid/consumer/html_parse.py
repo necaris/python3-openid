@@ -213,6 +213,7 @@ html_find = tagMatcher('html')
 head_find = tagMatcher('head', 'body')
 link_find = re.compile(r'<link\b(?!:)', flags)
 tag_find = re.compile(r'<[a-z]', flags)
+body_find = re.compile(r'<body(?=[\s/>])', flags)
 
 # What ends a tag that is not a link: its ">" or the "<" of the next
 # tag. An attribute value after "=" is passed over first, so that a
@@ -320,6 +321,10 @@ def parseLinkAttrs(html, ignore_errors=False):
     while True:
         tag_mo = tag_find.search(stripped, pos, end)
         if tag_mo is None:
+            break
+
+        if body_find.match(stripped, tag_mo.start()):
+            # A body tag ends the head whether or not it has attributes
             break
 
         if link_find.match(stripped, tag_mo.start()) is None:
