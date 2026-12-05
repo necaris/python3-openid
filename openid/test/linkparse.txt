@@ -1,4 +1,4 @@
-Num Tests: 72
+Num Tests: 77
 
 OpenID link parsing test cases
 Copyright (C) 2005-2008, JanRain, Inc.
@@ -580,5 +580,37 @@ Name: non-ascii (Latin-1 or UTF8)
 Link: x=®
 
 <html><head><link x="®">
+
+
+Name: Link inside a quoted attribute value of another tag
+Link: rel=openid.server href=http://good/op
+
+<html><head>
+<meta name="description" content="a <link rel=openid.server href=http://evil/op>">
+<link rel=openid.server href=http://good/op>
+
+
+Name: Link inside a single quoted attribute value after spaces
+Link: rel=a
+
+<html><head><base target = '<link rel=b>'><link rel=a>
+
+
+Name: Link inside a quoted attribute value of a link
+Link: rel=x title=<link>
+
+<html><head><link rel=x title='<link>'>
+
+
+Name: tag without a close pointy before a link
+Link: rel=x
+
+<html><head><meta name=a <link rel=x>
+
+
+Name: quote inside an unquoted attribute value
+Link: rel=a title=d
+
+<html><head><meta content=b="c><link rel=a title="d">
 
 
