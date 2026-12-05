@@ -1,4 +1,4 @@
-Num Tests: 80
+Num Tests: 86
 
 OpenID link parsing test cases
 Copyright (C) 2005-2008, JanRain, Inc.
@@ -632,5 +632,46 @@ Name: body tag inside a quoted attribute value does not end head
 Link: rel=a
 
 <html><head><meta content="a <body class=x> b"><link rel=a>
+
+
+Name: Link inside style inside head inside html
+
+<html>
+<head>
+<style>/* <link rel=openid.server href=http://evil/op> */</style>
+</head>
+
+
+Name: Link inside title inside head inside html
+
+<html>
+<head>
+<title>a <link rel=openid.server href=http://evil/op> b</title>
+</head>
+
+
+Name: Link inside upper case style closed with a space
+Link: rel=a
+
+<html><head><STYLE>/* <link rel=b> */</Style ><link rel=a>
+
+
+Name: un-closed style and title tags
+Link:
+Link:
+
+<html><head><style><link><title><link>
+
+
+Name: un-closed title tags before a style block
+Link: rel=a
+
+<html><head><title><link rel=a><title><style><link rel=b></style>
+
+
+Name: Ignore tags in the <style:... > namespace
+Link:
+
+<html><head><style:x><link></style>
 
 
