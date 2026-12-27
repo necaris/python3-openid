@@ -343,7 +343,10 @@ class DiffieHellmanSHA1ServerSession(object):
         if dh_modulus or dh_gen:
             dh_modulus = cryptutil.base64ToLong(dh_modulus)
             dh_gen = cryptutil.base64ToLong(dh_gen)
-            dh = DiffieHellman(dh_modulus, dh_gen)
+            try:
+                dh = DiffieHellman(dh_modulus, dh_gen)
+            except ValueError as e:
+                raise ProtocolError(message, str(e))
         else:
             dh = DiffieHellman.fromDefaults()
 
@@ -354,6 +357,9 @@ class DiffieHellmanSHA1ServerSession(object):
 
         consumer_pubkey = cryptutil.base64ToLong(consumer_pubkey)
 
+        if not 2 <= consumer_pubkey <= dh.modulus - 2:
+            raise ProtocolError(
+                message, 'Invalid Diffie-Hellman consumer public key')
         return cls(dh, consumer_pubkey)
 
     fromMessage = classmethod(fromMessage)

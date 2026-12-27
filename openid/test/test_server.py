@@ -471,6 +471,24 @@ class TestDecode(unittest.TestCase):
 #         self.assertRaises(server.ProtocolError, self.decode, args)
 #     test_associateDHInvalidModGen.todo = "low-priority feature"
 
+    def test_associateDHModulusTooLarge(self):
+        args = {
+            'openid.mode': 'associate',
+            'openid.session_type': 'DH-SHA1',
+            'openid.dh_consumer_public': 'Rzup9265tw==',
+            'openid.dh_modulus': cryptutil.longToBase64((1 << 4096) + 1),
+            'openid.dh_gen': cryptutil.longToBase64(2),
+        }
+        self.assertRaises(server.ProtocolError, self.decode, args)
+
+    def test_associateDHPubKeyOutOfRange(self):
+        args = {
+            'openid.mode': 'associate',
+            'openid.session_type': 'DH-SHA1',
+            'openid.dh_consumer_public': cryptutil.longToBase64(1),
+        }
+        self.assertRaises(server.ProtocolError, self.decode, args)
+
     def test_associateWeirdSession(self):
         args = {
             'openid.mode': 'associate',

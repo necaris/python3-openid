@@ -17,6 +17,7 @@ class DiffieHellman(object):
     DEFAULT_MOD = 155172898181473697471232257763715539915724801966915404479707795314057629378541917580651227423698188993727816152646631438561595825688188889951272158842675419950341258706556549803580104870537681476726513255747040765857479291291572334510643245094715007229621094194349783925984760375594985848253359305585439638443
 
     DEFAULT_GEN = 2
+    MAX_MODULUS_BITS = 4096
 
     def fromDefaults(cls):
         return cls(cls.DEFAULT_MOD, cls.DEFAULT_GEN)
@@ -26,6 +27,10 @@ class DiffieHellman(object):
     def __init__(self, modulus, generator):
         self.modulus = int(modulus)
         self.generator = int(generator)
+        if self.modulus.bit_length() > self.MAX_MODULUS_BITS:
+            raise ValueError('Diffie-Hellman modulus is too large')
+        if not 2 <= self.generator <= self.modulus - 2:
+            raise ValueError('Diffie-Hellman generator is out of range')
 
         self._setPrivate(cryptutil.randrange(1, modulus - 1))
 
@@ -39,6 +44,8 @@ class DiffieHellman(object):
                 self.generator == self.DEFAULT_GEN)
 
     def getSharedSecret(self, composite):
+        if not 2 <= composite <= self.modulus - 2:
+            raise ValueError('Diffie-Hellman public key is out of range')
         return pow(composite, self.private, self.modulus)
 
     def xorSecret(self, composite, secret, hash_func):
