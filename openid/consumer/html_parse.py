@@ -61,7 +61,11 @@ The parser deals with invalid markup in these ways:
    looks inside of the first one.
 
  - The contents of <script> tags are ignored entirely, except unclosed
-   <script> tags. Unclosed <script> tags are ignored.
+   <script> tags. Unclosed <script> tags are ignored. The same holds
+   for <style> and <title> tags in the head, in the text that is left
+   after comments, CDATA and script blocks are removed.
+
+ - A quoted attribute value of a tag is not searched for <link> tags.
 
  - Any other invalid markup is ignored, including unclosed SGML
    comments and unclosed <![CDATA[blocks.
@@ -210,6 +214,35 @@ def tagMatcher(tag_name, *close_tags):
 html_find = tagMatcher('html')
 head_find = tagMatcher('head', 'body')
 link_find = re.compile(r'<link\b(?!:)', flags)
+tag_find = re.compile(r'<[a-z]', flags)
+body_find = re.compile(r'<body(?=[\s/>])', flags)
+
+# Tags whose contents are text to an HTML parser, with their closing tags
+text_tags = [(re.compile(r'<%s(?=[\s/>])' % (name, ), flags),
+              re.compile(r'</%s(?=[\s/>])' % (name, ), flags))
+             for name in ('style', 'title')]
+
+# What ends a tag that is not a link: its ">" or the "<" of the next
+# tag. An attribute value after "=" is passed over first, so that a
+# quoted value may hold both characters.
+tag_end = re.compile(r'''
+    [<>]
+  | = \s* (?: "[^"]*" | '[^']*' | [^\s"'<>][^\s<>]* )
+''', flags)
+
+
+def tagEnd(html, pos):
+    "Return the position after the tag that pos is in"
+    while True:
+        mo = tag_end.search(html, pos)
+        if mo is None:
+            return len(html)
+        if mo.group() == '<':
+            return mo.start()
+        pos = mo.end()
+        if mo.group() == '>':
+            return pos
+
 
 attr_find = re.compile(r'''
 # Must start with a sequence of word-characters, followed by an equals sign
@@ -287,14 +320,43 @@ def parseLinkAttrs(html, ignore_errors=False):
     if head_mo is None or head_mo.start('contents') == -1:
         return []
 
-    start, end = head_mo.span('contents')
-    link_mos = link_find.finditer(stripped, head_mo.start(), head_mo.end())
+    # Walk over every tag in the head, not only the links, so that a
+    # "<link" inside a quoted attribute value is not taken for a tag.
+    pos, end = head_mo.start(), head_mo.end()
+    live_text_tags = list(text_tags)
 
     matches = []
-    for link_mo in link_mos:
-        start = link_mo.start() + 5
+    while True:
+        tag_mo = tag_find.search(stripped, pos, end)
+        if tag_mo is None:
+            break
+
+        if body_find.match(stripped, tag_mo.start()):
+            # A body tag ends the head whether or not it has attributes
+            break
+
+        if link_find.match(stripped, tag_mo.start()) is None:
+            pos = tagEnd(stripped, tag_mo.end())
+            for text_tag in live_text_tags:
+                if text_tag[0].match(stripped, tag_mo.start()):
+                    close_mo = text_tag[1].search(stripped, pos)
+                    if close_mo is None:
+                        # Unclosed, so only the tag is ignored, as for <script>
+                        live_text_tags.remove(text_tag)
+                    else:
+                        pos = tagEnd(stripped, close_mo.end())
+                    break
+            continue
+
+        pos = tag_mo.start() + 5
         link_attrs = {}
-        for attr_mo in attr_find.finditer(stripped, start):
+        for attr_mo in attr_find.finditer(stripped, pos):
+            if attr_mo.group() == '<':
+                # The next tag opens before this one is closed
+                pos = attr_mo.start()
+                break
+
+            pos = attr_mo.end()
             if attr_mo.lastgroup == 'end_link':
                 break
 
