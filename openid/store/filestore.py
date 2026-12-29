@@ -163,6 +163,7 @@ class FileOpenIDStore(OpenIDStore):
             raise ValueError('Bad server URL: %r' % server_url)
 
         proto, rest = server_url.split('://', 1)
+        proto = _filenameEscape(proto)
         domain = _filenameEscape(rest.split('/', 1)[0])
         url_hash = _safe64(server_url)
         if handle:
@@ -307,12 +308,16 @@ class FileOpenIDStore(OpenIDStore):
             return False
 
         if server_url:
-            proto, rest = server_url.split('://', 1)
+            if '://' in server_url:
+                proto, rest = server_url.split('://', 1)
+            else:
+                proto, rest = '', server_url
         else:
             # Create empty proto / rest values for empty server_url,
             # which is part of a consumer-generated nonce.
             proto, rest = '', ''
 
+        proto = _filenameEscape(proto)
         domain = _filenameEscape(rest.split('/', 1)[0])
         url_hash = _safe64(server_url)
         salt_hash = _safe64(salt)

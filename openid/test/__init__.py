@@ -67,6 +67,7 @@ def pyUnitTests():
         'rpverify',
         'extension',
         'codecutil',
+        'filestore',
     ]
 
     test_modules = [
