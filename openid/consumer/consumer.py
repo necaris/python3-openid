@@ -200,7 +200,7 @@ from openid.message import Message, OPENID_NS, OPENID2_NS, OPENID1_NS, \
 from openid import cryptutil
 from openid import oidutil
 from openid.association import Association, default_negotiator, \
-     SessionNegotiator
+     getSecretSize, SessionNegotiator
 from openid.dh import DiffieHellman
 from openid.store.nonce import mkNonce, split as splitNonce
 from openid.yadis.manager import Discovery
@@ -1461,6 +1461,12 @@ class GenericConsumer(object):
         except ValueError as why:
             fmt = 'Malformed response for %s session: %s'
             raise ProtocolError(fmt % (assoc_session.session_type, why))
+
+        # The secret is the HMAC key that signatures will be checked
+        # with, so do not accept one of the wrong size.
+        if len(secret) != getSecretSize(assoc_type):
+            fmt = 'Wrong size secret (%s bytes) for association type %s'
+            raise ProtocolError(fmt % (len(secret), assoc_type))
 
         return Association.fromExpiresIn(expires_in, assoc_handle, secret,
                                          assoc_type)
