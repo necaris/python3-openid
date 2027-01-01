@@ -1,16 +1,5 @@
 """Module containing a cryptographic-quality source of randomness and
 other cryptographically useful functionality
-
-Python 2.4 needs no external support for this module, nor does Python
-2.3 on a system with /dev/urandom.
-
-Other configurations will need a quality source of random bytes and
-access to a function that will convert binary strings to long
-integers. This module will work with the Python Cryptography Toolkit
-(pycrypto) if it is present. pycrypto can be found with a search
-engine, but is currently found at:
-
-http://www.amk.ca/python/code/crypto
 """
 
 __all__ = [
@@ -75,48 +64,30 @@ def sha256(s):
 
 SHA256_AVAILABLE = True
 
-try:
-    from Crypto.Util.number import long_to_bytes, bytes_to_long
-except ImportError:
-    # In the case where we don't have pycrypto installed, define substitute
-    # functionality.
 
-    import pickle
+def longToBinary(l):
+    """Encode a non-negative integer as the shortest big-endian two's
+    complement byte string (btwoc in the OpenID specification)."""
+    if l < 0:
+        raise ValueError('This function only supports positive integers')
 
-    def longToBinary(l):
-        if l == 0:
-            return b'\x00'
-        b = bytearray(pickle.encode_long(l))
-        b.reverse()
-        return bytes(b)
+    # The extra bit is the sign bit, which has to be zero
+    return l.to_bytes(l.bit_length() // 8 + 1, 'big')
 
-    def binaryToLong(s):
-        if isinstance(s, str):
-            s = s.encode("utf-8")
-        b = bytearray(s)
-        b.reverse()
-        return pickle.decode_long(bytes(b))
-else:
-    # We have pycrypto, so wrap its functions instead.
 
-    def longToBinary(l):
-        if l < 0:
-            raise ValueError('This function only supports positive integers')
+def binaryToLong(s):
+    """Decode a big-endian two's complement byte string. Empty strings
+    and negative numbers are refused."""
+    if isinstance(s, str):
+        s = s.encode("utf-8")
 
-        bytestring = long_to_bytes(l)
-        if bytestring[0] > 127:
-            return b'\x00' + bytestring
-        else:
-            return bytestring
+    if not s:
+        raise ValueError('Empty string passed to binaryToLong')
 
-    def binaryToLong(bytestring):
-        if not bytestring:
-            raise ValueError('Empty string passed to strToLong')
+    if s[0] > 127:
+        raise ValueError('This function only supports positive integers')
 
-        if bytestring[0] > 127:
-            raise ValueError('This function only supports positive integers')
-
-        return bytes_to_long(bytestring)
+    return int.from_bytes(s, 'big')
 
 
 # A cryptographically safe source of random bytes

@@ -107,6 +107,25 @@ def test_binaryLongConvert():
         assert s == s_prime, (n, s, s_prime)
 
 
+def test_binaryLongInvalid():
+    # An empty string is not a number, and a leading high bit means a
+    # negative number in the btwoc notation
+    cases = [
+        (cryptutil.binaryToLong, b''),
+        (cryptutil.binaryToLong, b'\x80'),
+        (cryptutil.binaryToLong, b'\xFF\x00'),
+        (cryptutil.longToBinary, -1),
+    ]
+
+    for func, arg in cases:
+        try:
+            result = func(arg)
+        except ValueError:
+            pass
+        else:
+            assert False, (func.__name__, arg, result)
+
+
 def test_longToBase64():
     f = open(os.path.join(os.path.dirname(__file__), 'n2b64'))
     try:
@@ -132,6 +151,7 @@ def test_base64ToLong():
 def test():
     test_reversed()
     test_binaryLongConvert()
+    test_binaryLongInvalid()
     test_cryptrand()
     test_randrange_not_seedable()
     test_const_eq()

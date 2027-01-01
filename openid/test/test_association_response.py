@@ -3,10 +3,13 @@
 This duplicates some things that are covered by test_consumer, but
 this works for now.
 """
+from openid import oidutil
+from openid.association import SessionNegotiator
 from openid.test.test_consumer import CatchLogs
 from openid.message import Message, OPENID2_NS, OPENID_NS
 from openid.server.server import DiffieHellmanSHA1ServerSession
-from openid.consumer.consumer import GenericConsumer, ProtocolError
+from openid.consumer.consumer import GenericConsumer, \
+    PlainTextConsumerSession, ProtocolError
 from openid.consumer.discover import OpenIDServiceEndpoint, OPENID_1_1_TYPE,\
     OPENID_2_0_TYPE
 from openid.store import memstore
@@ -234,7 +237,8 @@ class TestOpenID1AssociationResponseSessionType(BaseAssocTest):
 
 
 class DummyAssociationSession(object):
-    secret = b"shh! don't tell!"  # association secrets are bytes
+    # association secrets are bytes, 20 of them for HMAC-SHA1
+    secret = b"shh! don't tell them"
     extract_secret_called = False
 
     session_type = None
@@ -300,6 +304,59 @@ class TestInvalidFields(BaseAssocTest):
         self.failUnlessProtocolError('Invalid expires_in',
                                      self.consumer._extractAssociation,
                                      self.assoc_response, self.assoc_session)
+
+
+class TestPlainTextSecretSize(BaseAssocTest):
+    """The MAC key of a no-encryption response has to have the size that
+    the association type calls for."""
+
+    def _mkResponse(self, assoc_type, mac_key):
+        return Message.fromOpenIDArgs({
+            'expires_in': '1000',
+            'assoc_handle': 'handle',
+            'assoc_type': assoc_type,
+            'session_type': 'no-encryption',
+            'mac_key': mac_key,
+            'ns': OPENID2_NS,
+        })
+
+    def test_goodSize(self):
+        for assoc_type, size in [('HMAC-SHA1', 20), ('HMAC-SHA256', 32)]:
+            secret = b'x' * size
+            msg = self._mkResponse(assoc_type, oidutil.toBase64(secret))
+            assoc = self.consumer._extractAssociation(
+                msg, PlainTextConsumerSession())
+            self.assertEqual(secret, assoc.secret)
+            self.assertEqual(assoc_type, assoc.assoc_type)
+
+    def test_badSize(self):
+        for assoc_type, size in [('HMAC-SHA1', 20), ('HMAC-SHA256', 32)]:
+            mac_keys = [
+                '',
+                # Not base64, but decodes to an empty string
+                '!!!!',
+                oidutil.toBase64(b'x'),
+                oidutil.toBase64(b'x' * (size - 1)),
+                oidutil.toBase64(b'x' * (size + 1)),
+            ]
+            for mac_key in mac_keys:
+                msg = self._mkResponse(assoc_type, mac_key)
+                self.failUnlessProtocolError(
+                    'Wrong size secret', self.consumer._extractAssociation,
+                    msg, PlainTextConsumerSession())
+
+    def test_badSizeNotStored(self):
+        """A bad key makes the consumer go on without an association"""
+        self.endpoint.server_url = 'http://server.example.com/'
+        self.endpoint.type_uris = [OPENID_2_0_TYPE]
+        self.consumer.negotiator = SessionNegotiator(
+            [('HMAC-SHA256', 'no-encryption')])
+        self.consumer._makeKVPost = \
+            lambda args, server_url: self._mkResponse('HMAC-SHA256', '')
+
+        self.assertTrue(self.consumer._getAssociation(self.endpoint) is None)
+        self.assertTrue(
+            self.store.getAssociation(self.endpoint.server_url) is None)
 
 
 # XXX: This is what causes most of the imports in this file. It is
